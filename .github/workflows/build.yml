@@ -1,0 +1,69 @@
+# Construit les installateurs SCHÉMALIO :
+#  - macOS : .dmg universel (Mac à puce Apple + Mac Intel), signé ad hoc (pas encore notarisé : étape S3)
+#  - Windows : installateur .exe (NSIS), non signé pour le pilote
+# Déclenchement : à la main (onglet Actions → « Construire SCHÉMALIO » → Run workflow) ou à chaque tag v*.
+name: Construire SCHÉMALIO
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            name: macOS-universel
+            args: --target universal-apple-darwin
+            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
+            files: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          - os: windows-latest
+            name: Windows
+            args: --bundles nsis
+            rust_targets: ''
+            files: src-tauri/target/release/bundle/nsis/*.exe
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets }}
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Outils
+        run: npm ci
+
+      - name: Tests du code de l'application
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Construction
+        run: npx tauri build ${{ matrix.args }}
+
+      - name: Empreintes
+        shell: bash
+        run: |
+          for f in ${{ matrix.files }}; do
+            (command -v sha256sum >/dev/null && sha256sum "$f") || shasum -a 256 "$f"
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SCHEMALIO-${{ matrix.name }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+          retention-days: 30

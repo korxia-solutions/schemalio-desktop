@@ -1,0 +1,12 @@
+{
+  "name": "schemalio-desktop",
+  "private": true,
+  "version": "3.9.11",
+  "description": "SCHÉMALIO — application de bureau (KORXIA Solutions)",
+  "scripts": {
+    "tauri": "tauri"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}
