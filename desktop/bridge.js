@@ -1,9 +1,9 @@
 /*
  * KORXIA — pont entre SCHÉMALIO (HTML livré tel quel) et l'application de bureau.
- * Injecté par l'application AVANT le chargement de la page. Le fichier HTML n'est jamais modifié.
+ * Injecté par l'application AVANT le chargement de la page.
  *
- * Étape S1 (sans licence) :
- *  - signale à SCHÉMALIO qu'il tourne dans l'application (window.KORXIA_DESKTOP, mode « preview ») ;
+ * - signale à SCHÉMALIO qu'il tourne dans l'application (window.KORXIA_DESKTOP, mode « production » :
+ *    la licence KORXIA est gérée par le module natif, voir src-tauri/src/licence.rs) ;
  *  - remplace le téléchargement façon navigateur par une vraie fenêtre « Enregistrer sous » ;
  *  - fournit le lecteur PDF embarqué (hors ligne), que SCHÉMALIO utilise s'il est déjà présent.
  */
@@ -12,9 +12,7 @@
   if (window.__KORXIA_BRIDGE__) return;
   window.__KORXIA_BRIDGE__ = true;
 
-  // Mode « preview » : SCHÉMALIO garde son fonctionnement actuel sans licence.
-  // La licence (mode « production ») arrive à l'étape S2.
-  window.KORXIA_DESKTOP = Object.freeze({ mode: 'preview', platform: 'desktop', bridge: 'S1' });
+  window.KORXIA_DESKTOP = Object.freeze({ mode: 'production', platform: 'desktop', bridge: 'S2' });
 
   function invoke(cmd, payload, options) {
     return window.__TAURI_INTERNALS__.invoke(cmd, payload, options);
