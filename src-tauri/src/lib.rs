@@ -1,8 +1,13 @@
 //! SCHÉMALIO — application de bureau (KORXIA Solutions).
-//! Étape S1 : fenêtre, pont JavaScript et « Enregistrer sous ». La licence arrive à l'étape S2.
+//! S1 : fenêtre, pont JavaScript et « Enregistrer sous ». S2 : licence KORXIA (module `licence`).
 
+mod licence;
+
+use licence::{ApiError, Licence};
 use percent_encoding::percent_decode_str;
-use tauri::{ipc::InvokeBody, AppHandle, WebviewUrl, WebviewWindowBuilder};
+use serde_json::Value;
+use std::sync::Arc;
+use tauri::{ipc::InvokeBody, AppHandle, Manager, State, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 
 /// Script injecté avant le chargement de SCHÉMALIO (voir desktop/bridge.js).
@@ -59,12 +64,78 @@ fn safe_file_name(name: &str) -> String {
     if cleaned.is_empty() { "document".into() } else { cleaned.chars().take(180).collect() }
 }
 
+// --- Licence : commandes appelées par la page (aucun secret n'en sort) ------------------------
+
+type Lic<'a> = State<'a, Arc<Licence>>;
+
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
+    tauri::async_runtime::spawn_blocking(f).await.expect("tâche interrompue")
+}
+
+#[tauri::command]
+fn licence_etat(lic: Lic<'_>) -> Value {
+    lic.state()
+}
+
+#[tauri::command]
+async fn licence_activer(lic: Lic<'_>, cle: String) -> Result<Value, ApiError> {
+    let lic = Arc::clone(&lic);
+    let label = std::env::var("COMPUTERNAME").or_else(|_| std::env::var("HOSTNAME"))
+        .unwrap_or_else(|_| format!("Poste {}", if cfg!(target_os = "macos") { "Mac" } else { "Windows" }));
+    blocking(move || lic.activate(&cle, &label)).await
+}
+
+#[tauri::command]
+async fn licence_connecter(lic: Lic<'_>, email: String, mot_de_passe: String, forcer: bool) -> Result<Value, ApiError> {
+    let lic = Arc::clone(&lic);
+    blocking(move || lic.login(&email, &mot_de_passe, forcer)).await
+}
+
+#[tauri::command]
+async fn licence_deconnecter(lic: Lic<'_>) -> Result<Value, ApiError> {
+    let lic = Arc::clone(&lic);
+    Ok(blocking(move || lic.logout()).await)
+}
+
+#[tauri::command]
+async fn licence_emprunter(lic: Lic<'_>, jours: u32) -> Result<Value, ApiError> {
+    let lic = Arc::clone(&lic);
+    blocking(move || lic.borrow(jours)).await
+}
+
+#[tauri::command]
+async fn licence_logo(lic: Lic<'_>) -> Result<Option<Value>, ApiError> {
+    let lic = Arc::clone(&lic);
+    Ok(blocking(move || lic.logo()).await)
+}
+
+#[tauri::command]
+fn licence_oublier_session(lic: Lic<'_>) -> Value {
+    lic.drop_expired_session();
+    lic.state()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![save_file])
+        .invoke_handler(tauri::generate_handler![
+            save_file,
+            licence_etat,
+            licence_activer,
+            licence_connecter,
+            licence_deconnecter,
+            licence_emprunter,
+            licence_logo,
+            licence_oublier_session
+        ])
         .setup(|app| {
+            let dir = app.path().app_data_dir()?;
+            let lic = Licence::new(licence::embedded_config(), Box::new(licence::Keychain::new("fr.korxia-solutions.schemalio")), dir);
+            // Actualisation de l'autorisation en arrière-plan : la fenêtre s'ouvre sans attendre le réseau.
+            let starting = Arc::clone(&lic);
+            std::thread::spawn(move || starting.startup());
+            app.manage(lic);
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("SCHÉMALIO")
                 .inner_size(1440.0, 920.0)
