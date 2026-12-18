@@ -2740,7 +2740,14 @@ function switchSymbol(g,x,y,c,head=false){
  conductorCableMarks(g,x,y+(head?74:89),c);
  // Pôles absents/ambigus : NE PAS dessiner de conducteur neutre fictif ni imprimer de texte rouge.
  const props=[c.calibre,c.curve,c.pdc,c.diff].filter(Boolean);
- g.text(x-19,y-4,c.code||c.protection||'Non identifié',10,true,'end');
+ // Libellé de l'appareil : retour à la ligne dans la largeur d'une colonne pour ne jamais
+ // déborder sur le départ voisin ; police réduite seulement si plus de 3 lignes.
+ const label=String(c.code||c.protection||'Non identifié'),maxW=((1094-117)/9-38)/1.08;
+ let size=10,lines=wrapFooterAddress(label,size,maxW);
+ while(lines.length>3&&size>7){size-=.5;lines=wrapFooterAddress(label,size,maxW);}
+ if(lines.length>3)lines=lines.slice(0,2).concat(lines.slice(2).join(' '));
+ const lead=size+1.6;
+ lines.forEach((t,i)=>g.text(x-19,y-4-(lines.length-1-i)*lead,t,size,true,'end'));
  props.forEach((line,i)=>g.text(x-19,y+11+i*12,line.trim(),9,false,'end'));
 }
 /* Centre l'ensemble du bloc client + établissement (et non seulement chaque ligne). */
