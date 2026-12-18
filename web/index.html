@@ -505,6 +505,8 @@ body.locked #sessionChip{display:none!important}
 #manualGrid .manual-action-btn{font-size:11px;white-space:nowrap}
 #reportWidePanel{margin:12px 0;padding:0!important;border:none!important;background:transparent!important}
 
+.manual-start{display:flex;align-items:center;justify-content:space-between;gap:14px;margin:12px 0;padding:14px 16px;border:1px solid #d1dfef;border-radius:12px;background:#fff}
+.manual-start div{display:flex;flex-direction:column;gap:3px}.manual-start span{color:#475569;font-size:13px}
 </style>
 <style>
 /* SCHÉMALIO V3.8.4 — parcours visuel 1 / 2 / 3 cohérent */
@@ -807,7 +809,8 @@ main#schWorkspace {
 <div aria-label="Importer un rapport PDF ou des tableaux Excel" class="upload" id="upload" role="button" tabindex="0"><div class="big">⇧</div><strong>Déposer un rapport PDF ou un fichier Excel / CSV</strong><small>PDF, XLSX, XLSM, CSV, TSV · glisser-déposer ou cliquer pour choisir</small></div>
 <input accept=".pdf,application/pdf,.xlsx,.xlsm,.csv,.tsv,.txt" hidden="" id="file" multiple="" type="file"/>
 <details id="pasteDetails"><summary>Ou copier-coller des données</summary><p>Colle ici des données électriques structurées (par exemple des cellules copiées d’un tableur). Les valeurs doivent conserver leurs colonnes.</p><textarea id="paste" placeholder="Coller les données électriques (colonnes séparées par des tabulations)…"></textarea><div class="actions" style="margin-top:8px"><button class="secondary small" id="parsePaste">Transformer les données collées</button></div></details>
-<div class="status neutral" id="status">Nouveau schéma vierge. Importe un tableau pour commencer.</div>
+<div class="manual-start"><div><strong>Pas de fichier ?</strong><span>Saisissez le tableau départ par départ, le schéma se construit au fur et à mesure.</span></div><button class="secondary" id="manualStart" type="button">Saisir un tableau à la main</button></div>
+<div class="status neutral" id="status">Nouveau schéma vierge. Importez un fichier ou saisissez un tableau à la main.</div>
 <div aria-label="Bibliothèque de symboles" class="symbol-shortcuts">
 <div class="symbol-shortcuts-intro"><strong>Symboles électriques</strong><span>Bibliothèque complète et personnalisable</span></div>
 <div class="symbol-shortcuts-buttons">
@@ -843,7 +846,7 @@ main#schWorkspace {
 <div class="batch-head"><strong>Tableaux de cette intervention</strong><span class="muted" id="batchCount"></span></div>
 <p class="muted" style="margin:5px 0 8px">Sélectionne un tableau pour modifier son bâtiment, son local et consulter son aperçu. Un PDF distinct sera produit pour chacun.</p>
 <div class="table-list" id="tableList"></div>
-</div><details id="manualCorrections"><summary>Modifications éventuelles</summary><p class="corrections-help">Corrigez uniquement si nécessaire. Un tableau sélectionné = une grille distincte ; modifications utilisées dans l’aperçu et le PDF.</p><div id="manualGrid"></div><section class="panel" hidden="" id="reportWidePanel"><h2>Tableaux trouvés dans le rapport</h2><div hidden="" id="reportPdfReview" style="margin-top:12px"></div><div id="pdfBatchActions" hidden><span class="pdf-count">Aucun tableau validé</span><button type="button" class="secondary">Préparer les schémas validés et afficher les aperçus</button></div></section></details><details class="special-source-panel" id="specialSourcesPanel">
+</div><details id="manualCorrections"><summary>Saisie et modifications des départs</summary><p class="corrections-help">Corrigez uniquement si nécessaire. Un tableau sélectionné = une grille distincte ; modifications utilisées dans l’aperçu et le PDF.</p><div id="manualGrid"></div><section class="panel" hidden="" id="reportWidePanel"><h2>Tableaux trouvés dans le rapport</h2><div hidden="" id="reportPdfReview" style="margin-top:12px"></div><div id="pdfBatchActions" hidden><span class="pdf-count">Aucun tableau validé</span><button type="button" class="secondary">Préparer les schémas validés et afficher les aperçus</button></div></section></details><details class="special-source-panel" id="specialSourcesPanel">
 <summary>Sources et équipements spéciaux — HTA · inverseur · deux comptages · photovoltaïque</summary>
 <p class="special-intro">Active uniquement les équipements effectivement présents pour <b>le tableau sélectionné</b>. SCHÉMALIO dessine les éléments déclarés ; les liaisons ne sont représentées que si tu les confirmes. Une page « Sources et production » sera ajoutée au schéma de ce tableau.</p>
 <div class="special-group">
@@ -2113,6 +2116,11 @@ function parseGrid(grid,source){
  // Le client est saisi manuellement : ne pas utiliser la valeur de l'export FileMaker.
  return {source,meta,circuits,issues:fail,softwareLimits:limits,informational,headers:head,grid};
 }
+// Saisie manuelle : tableau vide construit par le même lecteur que les imports,
+// pour obtenir exactement la même structure de données qu'un fichier importé.
+function blankModel(n){const name='Tableau '+n;
+ const m=parseGrid([['','Titre du plan',name],['Raccordement','Description','Repère','Protection','Type','Calibre','Différentiel','Type2','Type3','Câble','Type de câble','Type de protection'],['1','Arrivée générale','','','','','','','','','','']],'Saisie manuelle');
+ m.manual=true;return m;}
 function fromPaste(s){const lines=s.replace(/\r\n?/g,'\n').split('\n');const grid=lines.map(line=>line.split('\t').map(v=>v.replace(/^"(.*)"$/,'$1')));return parseGrid(grid,'Collage depuis Excel');}
 async function extractXlsx(blob){
  const data=new Uint8Array(await blob.arrayBuffer()),dv=new DataView(data.buffer,data.byteOffset,data.byteLength),u16=o=>dv.getUint16(o,true),u32=o=>dv.getUint32(o,true);
@@ -3235,6 +3243,13 @@ function manualShown(v,kind){
  if(kind==='curve')return a.replace(/^Im\s*:\s*/i,'');
  return a;
 }
+const MANUAL_LISTS={code:'manualListAppareil',poles:'manualListPoles',typeCable:'manualListCable',curve:'manualListCourbe'};
+const MANUAL_DATALISTS=[
+ ['manualListAppareil',['Disjoncteur','Disjoncteur différentiel','Interrupteur différentiel','Interrupteur','Interrupteur sectionneur','Sectionneur','Fusible','Interrupteur fusible','Sectionneur fusible']],
+ ['manualListPoles',['1P+N','3P','3P+N','4P','Mono','Tri','Tétra']],
+ ['manualListCable',['U1000 R2V','H07RN-F','H07V-U','H07V-R']],
+ ['manualListCourbe',['B','C','D']]
+].map(([id,values])=>`<datalist id="${id}">${values.map(v=>`<option value="${v}"></option>`).join('')}</datalist>`).join('');
 function renderManualGrid(){
  const holder=el('manualGrid');if(!holder)return;
  const t=currentTable();if(!t||!parsed){holder.innerHTML='<p>La grille sera disponible après préparation d’un tableau.</p>';return;}
@@ -3246,12 +3261,12 @@ function renderManualGrid(){
   const j=rows.indexOf(c);
   const choices=['<option value="">Non renseigné</option>',...rows.filter(x=>x.id!==c.id).map(x=>`<option value="${manualCellText(x.id)}" ${c.parentId===x.id?'selected':''}>${manualCellText(x.desc||x.id)}</option>`)];
   const supplyCell=(parsed.special?.specialIndependent||el('specialIndependent').checked)?`<td><select data-manual-index="${j}" data-manual-field="supplySource" aria-label="Comptage du départ ${j+1}"><option value="" ${circuitFeed(c)==='?'?'selected':''}>À affecter</option><option value="A" ${circuitFeed(c)==='A'?'selected':''}>A</option><option value="B" ${circuitFeed(c)==='B'?'selected':''}>B</option></select></td>`:'';
-   const items=columns.map(([key,label,w])=>`<td><input data-manual-index="${j}" data-manual-field="${key}" value="${manualCellText(manualShown(c[key],key))}" aria-label="${label} — départ ${j+1}"></td>`).join('');
+   const items=columns.map(([key,label,w])=>`<td><input ${MANUAL_LISTS[key]?'list="'+MANUAL_LISTS[key]+'" ':''}data-manual-index="${j}" data-manual-field="${key}" value="${manualCellText(manualShown(c[key],key))}" aria-label="${label} — départ ${j+1}"></td>`).join('');
   return `<tr><td><input class="manual-seq" type="number" step="1" data-manual-index="${j}" data-manual-field="sequence" value="${Number.isFinite(Number(c.sequence))?c.sequence:(j+1)*10}" aria-label="Séquence"></td>${items}${supplyCell}<td><select class="manual-parent" data-manual-index="${j}" data-manual-field="parentId">${choices.join('')}</select></td><td><button class="secondary small manual-action-btn" data-manual-remove="${j}" type="button">Retirer</button></td></tr>`;
  }).join('');
  holder.innerHTML=`<div class="manual-actions"><strong>Correction — ${manualCellText(t.ui.armoire||t.model.source)}</strong><button class="secondary small" type="button" id="manualAddRow">+ Ajouter un départ</button></div>
  <div style="overflow-x:auto"><table><thead><tr><th>Séquence</th>${columns.map(x=>'<th>'+x[1]+'</th>').join('')}${parsed.special?.specialIndependent||el('specialIndependent').checked?'<th>Comptage</th>':''}<th>Amont</th><th>Action</th></tr></thead><tbody>${table}</tbody></table></div>
- <p class="manual-warning">Séquence : 10, 20, 30… ; saisissez 15 pour intercaler un départ. Le numéro de séquence ne modifie pas les liaisons amont. Vérifiez la cohérence électrique après toute correction. Aucune valeur manquante n’est supposée.</p>`;
+ ${MANUAL_DATALISTS}<p class="manual-warning">Séquence : 10, 20, 30… ; saisissez 15 pour intercaler un départ. Le numéro de séquence ne modifie pas les liaisons amont. Vérifiez la cohérence électrique après toute correction. Aucune valeur manquante n’est supposée.</p>`;
 }
 function manualAssign(c,key,v){
  if(key==='sequence'){c.sequence=Number(v)||0;return;}
@@ -3272,6 +3287,7 @@ manualGrid.addEventListener('change',e=>{
  const i=Number(inp.dataset.manualIndex),key=inp.dataset.manualField,c=parsed.circuits[i];if(!c)return;
  if(key==='parentId'&&hasParentCycle(parsed.circuits,c,inp.value)){inp.value=c.parentId||'';setStatus('Liaison amont refusée : elle créerait une boucle électrique.',true);return;}
  manualAssign(c,key,inp.value);
+ if(key==='code'||key==='desc'){revalidateSymbolLimits();renderAssignments();}
  if(key==='desc'&&parsed.meta['Titre du plan']===c.desc){} // les noms d'armoires restent indépendants
  if(key==='sequence'||key==='parentId')renderManualGrid();
   if(key==='supplySource')renderFeedAssignments();
@@ -3442,7 +3458,7 @@ function applySiteToAll(value){
    }catch(e){setStatus('Génération groupée impossible : '+e.message,true);console.error(e);}
    finally{parsed=previousParsed;pages=previousPages;pageIndex=previousPg;activeTableIndex=previousIndex;if(previousIndex>=0)activateTable(previousIndex);}
  }
-function resetWorkspace(){el('paper').classList.remove('global-preview');el('prev').style.display='';el('next').style.display='';globalPreviewMode=false;if(el('shareSite'))el('shareSite').checked=true;el('upload').classList.remove('ready');tableEntries.length=0;activeTableIndex=-1;parsed=null;pages=[];pageIndex=0;issuesAcknowledged=false;previewRequested=false;for(const id of ['client','clientAddress','site','affaire','batiment','local','armoire','createur','paste','installationDetails','installationObservations'])el(id).value='';setSpecialForm({});syncRevisions();resetEarthing();el('file').value='';el('installationHints').textContent='';el('warnings').innerHTML='';el('ackBox').style.display='none';el('subtitle').textContent='Aucun schéma chargé';el('paper').innerHTML='<div class="prelaunch"><strong>Nouveau schéma</strong><p>Importe un tableau Excel, CSV ou TSV, ou colle tes données pour préparer un schéma.</p></div>';el('pageCount').textContent='Aucune page';el('metrics').innerHTML='';el('prev').disabled=true;el('next').disabled=true;el('export').disabled=true;el('exportAnyway').style.display='none';el('peList').innerHTML='';el('symbolAssignments').hidden=true;renderTableList();setStatus('Nouveau schéma vierge — aucun ancien client ou fichier repris.');}
+function resetWorkspace(){el('paper').classList.remove('global-preview');el('prev').style.display='';el('next').style.display='';globalPreviewMode=false;if(el('shareSite'))el('shareSite').checked=true;el('upload').classList.remove('ready');tableEntries.length=0;activeTableIndex=-1;parsed=null;pages=[];pageIndex=0;issuesAcknowledged=false;previewRequested=false;for(const id of ['client','clientAddress','site','affaire','batiment','local','armoire','createur','paste','installationDetails','installationObservations'])el(id).value='';setSpecialForm({});syncRevisions();resetEarthing();el('file').value='';el('installationHints').textContent='';el('warnings').innerHTML='';el('ackBox').style.display='none';el('subtitle').textContent='Aucun schéma chargé';el('paper').innerHTML='<div class="prelaunch"><strong>Nouveau schéma</strong><p>Importe un tableau Excel, CSV ou TSV, colle tes données, ou saisis le tableau à la main.</p></div>';el('pageCount').textContent='Aucune page';el('metrics').innerHTML='';el('prev').disabled=true;el('next').disabled=true;el('export').disabled=true;el('exportAnyway').style.display='none';el('peList').innerHTML='';el('symbolAssignments').hidden=true;renderTableList();setStatus('Nouveau schéma vierge — aucun ancien client ou fichier repris.');}
 /* Logo choisi par la société après activation. */
 el('upload').addEventListener('click',()=>el('file').click());el('upload').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();el('file').click();}});
 // Le choix d'import n'affecte que les nouvelles entrées ; aucun tableau existant n'est supprimé.
@@ -3577,6 +3593,12 @@ el('upload').addEventListener('drop',e=>{
  const fs=Array.from(e.dataTransfer.files||[]);if(fs.some(isPdfCandidate)){
   e.stopPropagation();void acceptDroppedReports(fs.filter(isPdfCandidate).slice(0,1));
  } else void importFiles(fs);
+});
+el('manualStart').addEventListener('click',()=>{
+ try{const m=blankModel(tableEntries.length+1);addTable(m);
+  const d=el('manualCorrections');if(d){d.open=true;renderManualGrid();d.scrollIntoView({behavior:'smooth',block:'start'});}
+  setStatus('Tableau vide créé. Renseignez l’arrivée générale, puis ajoutez les départs avec « + Ajouter un départ ».');
+ }catch(err){setStatus(err.message,true);}
 });
 el('parsePaste').addEventListener('click',async()=>{try{let m=fromPaste(el('paste').value);await acceptImportedModels([m]);el('paste').value='';}catch(err){setStatus(err.message,true);}});
 el('paste').addEventListener('paste',()=>setTimeout(()=>el('parsePaste').click(),50));
